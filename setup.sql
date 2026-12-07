@@ -9,7 +9,7 @@ if u is null then raise exception 'Sign in required'; end if;
 if p_code !~ '^[A-Z0-9]{6}$' then raise exception 'Invalid code'; end if;
 if p_action='create' then
  if jsonb_typeof(p_payload->'letters') <> 'array' or jsonb_array_length(p_payload->'letters')<>5 or p_payload->>'lang' not in ('si','en') then raise exception 'Invalid settings'; end if;
- s:=jsonb_build_object('host',u,'players',jsonb_build_object(u,left(coalesce(p_payload->>'name','Player'),24)),'lang',p_payload->>'lang','letters',p_payload->'letters','duration',60,'round',0,'phase','lobby','deadline',0,'answers','{}'::jsonb,'votes','{}'::jsonb);
+ s:=jsonb_build_object('host',u,'players',jsonb_build_object(u,left(coalesce(p_payload->>'name','Player'),24)),'avatars',jsonb_build_object(u,least(5,greatest(0,coalesce((p_payload->>'avatar')::int,0)))),'lang',p_payload->>'lang','letters',p_payload->'letters','duration',60,'round',0,'phase','lobby','deadline',0,'answers','{}'::jsonb,'votes','{}'::jsonb);
  insert into ganu_rooms values(p_code,s); return s;
 end if;
 select state into s from ganu_rooms where code=p_code for update;
@@ -18,6 +18,7 @@ if p_action='join' and not (s->'players' ? u) then
  select count(*) into n from jsonb_object_keys(s->'players');
  if s->>'phase'<>'lobby' or n>=8 then raise exception 'Room unavailable'; end if;
  s:=jsonb_set(s,array['players',u],to_jsonb(left(coalesce(p_payload->>'name','Player'),24)));
+ s:=jsonb_set(s,array['avatars',u],to_jsonb(least(5,greatest(0,coalesce((p_payload->>'avatar')::int,0)))));
 end if;
 if p_action='add_bot' then
  if s->>'host'<>u or s->>'phase'<>'lobby' then raise exception 'Host can add AI only in lobby'; end if;
@@ -25,9 +26,11 @@ if p_action='add_bot' then
  if n>=8 then raise exception 'Room is full'; end if;
  if p_payload->>'bot_id' !~ '^bot_[1-7]$' then raise exception 'Invalid AI id'; end if;
  s:=jsonb_set(s,array['players',p_payload->>'bot_id'],to_jsonb(left(coalesce(p_payload->>'name','AI Classmate'),24)));
+ s:=jsonb_set(s,array['avatars',p_payload->>'bot_id'],to_jsonb(least(5,greatest(0,coalesce((p_payload->>'avatar')::int,0)))));
 elsif p_action='remove_bot' then
  if s->>'host'<>u or s->>'phase'<>'lobby' or p_payload->>'bot_id' !~ '^bot_[1-7]$' then raise exception 'Cannot remove AI'; end if;
  s:=jsonb_set(s,'{players}',(s->'players')-(p_payload->>'bot_id'));
+ s:=jsonb_set(s,'{avatars}',(s->'avatars')-(p_payload->>'bot_id'));
 end if;
 if not (s->'players' ? u) then raise exception 'Join first'; end if;
 r:=(s->>'round')::int; k:=r::text;
